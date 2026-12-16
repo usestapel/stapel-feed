@@ -4,6 +4,35 @@ All notable changes to stapel-feed are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0 semver: **minor = breaking**, patch = compatible.
 
+## [0.2.0] - 2026-12-16
+
+Post attachments are claimed. **Breaking for deployments** (floors, backfill);
+the API is unchanged.
+
+- **Fix: every attached photo was destroyed 48 h after upload.**
+  `Post.attachments` never registered a claim with the CDN, so its collector
+  reaped them. It is now a `CdnRefListField` (stapel-core 0.105), and
+  `Post.cdn_claim` claims it by construction under the key `feed/post/<id>`.
+  Live means not `deleted`: a blocked post keeps its photos; the author's soft
+  delete, replacing an attachment, GDPR erasure and the cascade release them.
+  Every write path (`create_post`, `update_post`, `delete_post`, `set_status`,
+  the user merge, GDPR erasure) goes through `save()` or a queryset
+  `delete()`; none used `QuerySet.update` on a ref or watch field.
+- **Migration `0002_cdn_ref_fields`**: one `AlterField`, no DDL
+  (`sqlmigrate` prints `-- (no-op)` on PostgreSQL 16; the column stays `jsonb`).
+  Nothing is widened: refs live inside the JSON list.
+- **Floors**: `stapel-core>=0.105.0,<1.0`; test extra `stapel-cdn>=0.33.0,<1.0`
+  (and Pillow); `cdn_claim_proof = "require"` in the pytest config.
+- **Tests**: `tests/test_cdn_claims.py` proves survival at TTL + 1 h, release of
+  a blocked-then-deleted post and of a replaced attachment, the GDPR and merge
+  paths, refusal of a bare `QuerySet.update`, and pins the claim key; red
+  against 0.1.0. The suite now installs `stapel_cdn`; tests that pin the
+  no-CDN degradation drop its `cdn.describe_many` Function.
+- **Upgrade (hosts running the CDN)**: pause the CDN sweep, deploy, run
+  `manage.py cdn_claims_sync --json` twice (the second must report
+  `added: 0`), check `cdn_sweep_unclaimed --dry-run --as-of +49h --json`,
+  restore the sweep. Details in MODULE.md.
+
 ## [0.1.0] - 2026-11-28
 
 - **Contract profile 2:** `docs/schema.v2.json` beside `docs/schema.json`, for
