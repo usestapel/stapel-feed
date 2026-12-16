@@ -9,6 +9,14 @@
 - **Posts** (`Post`): plain text ≤ 2000, ≤ `MAX_ATTACHMENTS` opaque CDN refs,
   `public | followers`, status `published | blocked | deleted`, denormalized
   `comment_count` and `reaction_counts`.
+- **Media claims** (since 0.2.0): `attachments` is a `CdnRefListField`
+  (stapel-core). The post claims its refs by construction under the frozen key
+  `feed/post/<id>` (`Post.cdn_claim`): every `save()`, delete (instance,
+  queryset, cascade) and `bulk_create` publishes the diff. A post claims while
+  its status is anything but `deleted` (blocked keeps its photos). Without a
+  CDN module installed the claim is a no-op. Never write `attachments` /
+  `status` with `QuerySet.update()` or `bulk_update()` (core raises
+  `UntrackedCdnRefWrite`); use `stapel_core.django.cdn.claims.update`.
 - **Comments** (`Comment`): flat, ≤ 1000. **Reactions** (`Reaction`): one per
   `(target, user)`, kinds from `REACTION_KINDS`.
 - Four anchor-paginated reads (`home/`, `public/`, `authors/<id>/posts/`,
@@ -93,6 +101,36 @@ reads `AllowAny` + `ANONYMOUS_ALLOWED` (`PUBLIC_READ` in the body); writes
 `TIMELINE_MATERIALIZED`, `RANKING`, `HASHTAGS`, `MENTIONS`; reposts, groups,
 stories; `NOTIFY_FOLLOWERS` fan-out (needs a followers Function in profiles).
 
+## Upgrading to 0.2.0 (media claims)
+
+0.1.0 never claimed attachments, so the CDN reaped every one 48 h after upload;
+existing rows hold refs the CDN does not know are in use. Migration `0002`
+re-types the column and runs no DDL (`sqlmigrate` is `-- (no-op)` on
+PostgreSQL). On a host that runs the CDN:
+
+1. Pause the CDN sweep (`sweep_unclaimed` task / beat entry).
+2. Deploy 0.2.0 (`stapel-core>=0.105.0`, `stapel-cdn>=0.33.0`) and migrate.
+3. `python manage.py cdn_claims_sync --json` re-asserts every claim from the
+   rows (additive, idempotent).
+4. Run it a second time: it must report `added: 0`.
+5. `python manage.py cdn_sweep_unclaimed --dry-run --as-of +49h --json` must
+   list none of the feed's media.
+6. Restore the sweep.
+
+A host that patched the defect with its own signal and backfill removes it in
+the commit that bumps the pin: two publishers of one key only race. The key
+`feed/post/<id>` is part of the contract; a test pins it.
+
+## Tests
+
+`tests/test_cdn_claims.py` runs the real CDN sweep a TTL plus an hour ahead
+(`stapel_cdn.testing.sweep_survival`) over posts written through HTTP, the
+GDPR hook and the user-merge handler. The suite installs `stapel_cdn` (test
+extra) and `pyproject.toml` sets `cdn_claim_proof = "require"`: a whole run
+with an unproven claim model is red. `conftest.py` removes the installed CDN's
+`cdn.describe_many` Function for every other module (they pin the no-CDN
+degradation). The contract emission stays {feed + core}.
+
 ## Contract emission
 
 `make contract` emits `docs/{schema,flows,errors,capabilities}.json`,
@@ -105,4 +143,7 @@ Enum names are pinned in `_codegen_settings.enum_name_overrides()`.
   `stapel_moderation`); `tests/test_architecture.py` greps the package.
 - **Never serve home/public without the graph** — a missing block check is a 503.
 - **Never `+= 1` a counter** on a value read earlier; recount under the row lock.
+- **Never write `attachments` or `status` with `QuerySet.update()` /
+  `bulk_update()`**; the claim sees only `save()`, delete and `bulk_create`
+  (use `stapel_core.django.cdn.claims.update`).
 - **Never put a body on the bus**; events carry identity only.

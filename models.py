@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from django.db import models
 from stapel_core.access import access
+from stapel_core.django.cdn import CdnClaim, CdnRefListField
 
 USER_ID_MAX_LENGTH = 64
 POST_BODY_MAX_LENGTH = 2000
@@ -44,8 +45,8 @@ class Post(models.Model):
         max_length=POST_BODY_MAX_LENGTH,
         help_text="Plain text; line breaks kept, no markup.",
     )
-    attachments = models.JSONField(
-        default=list, blank=True,
+    attachments = CdnRefListField(
+        blank=True,
         help_text="Up to MAX_ATTACHMENTS opaque CDN refs (<kind>/<hash>).",
     )
     visibility = models.CharField(
@@ -68,6 +69,15 @@ class Post(models.Model):
         null=True, blank=True, help_text="Last author edit; null when never edited.",
     )
     updated_at = models.DateTimeField(auto_now=True, help_text="Last write of any kind.")
+
+    # The claim key `feed/post/<id>` is frozen (tests pin it). A blocked post
+    # keeps its media; only a soft delete (or erasure) releases it.
+    cdn_claim = CdnClaim(
+        service="feed", entity_type="post",
+        live=lambda post: post.status != ContentStatus.DELETED,
+        watch=("status",),
+        proof="tests/test_cdn_claims.py::test_post_media_survives_sweep",
+    )
 
     class Meta:
         app_label = "feed"

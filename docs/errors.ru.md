@@ -1,6 +1,6 @@
 # Errors — Русский
 
-`54` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
+`55` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
 
 | Код | Статус | Параметры | Действие | Текст |
 |---|---|---|---|---|
@@ -30,6 +30,7 @@
 | `error.401.unauthorized` | 401 | — | `reauthenticate` | Требуется аутентификация |
 | `error.402.payment_required` | 402 | — | `retry` | Требуется оплата |
 | `error.403.blocked` | 403 | — | `retry` | Вы не можете взаимодействовать с этим человеком |
+| `error.403.delegation_scope` | 403 | — | `bug` | Делегированный доступ не распространяется на этот запрос |
 | `error.403.forbidden` | 403 | — | `retry` | У вас нет прав для выполнения этого действия |
 | `error.403.home_requires_account` | 403 | — | `reauthenticate` | Войдите, чтобы видеть тех, на кого вы подписаны |
 | `error.403.network_blocked` | 403 | — | `contact_support` | Запросы из этой сети не разрешены. |

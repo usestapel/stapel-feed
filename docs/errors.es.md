@@ -1,6 +1,6 @@
 # Errors — Español
 
-`54` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.es.json`.
+`55` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.es.json`.
 
 | Código | Estado | Parámetros | Acción | Texto |
 |---|---|---|---|---|
@@ -30,6 +30,7 @@
 | `error.401.unauthorized` | 401 | — | `reauthenticate` | Se requiere autenticación |
 | `error.402.payment_required` | 402 | — | `retry` | Se requiere pago |
 | `error.403.blocked` | 403 | — | `retry` | No puedes interactuar con esta persona |
+| `error.403.delegation_scope` | 403 | — | `bug` | El acceso delegado no cubre esta solicitud |
 | `error.403.forbidden` | 403 | — | `retry` | No tienes permiso para realizar esta acción |
 | `error.403.home_requires_account` | 403 | — | `reauthenticate` | Inicia sesión para ver a las personas que sigues |
 | `error.403.network_blocked` | 403 | — | `contact_support` | No se permiten solicitudes desde esta red. |

@@ -4,7 +4,7 @@ def pytest_configure(config):
     if not settings.configured:
         from stapel_feed._codegen_settings import settings_kwargs
 
-        settings.configure(**settings_kwargs())
+        settings.configure(**settings_kwargs(with_cdn=True))
         import django
 
         django.setup()
@@ -126,3 +126,23 @@ def captured_events():
             handlers = action_registry._subscribers.get(name, [])
             if _handler in handlers:
                 handlers.remove(_handler)
+
+
+@pytest.fixture(autouse=True)
+def _cdn_function_absent_unless_proving_claims(request):
+    """The suite installs stapel_cdn so the media-claim proofs run the real sweep
+    (tests/test_cdn_claims.py). Every other test describes media through the
+    ``cdn.describe_many`` Function, which the installed CDN would answer; those
+    tests pin the "no CDN" degradation and fake the Function themselves."""
+    if request.module.__name__.endswith("test_cdn_claims"):
+        yield
+        return
+    from stapel_core.comm.registry import function_registry
+
+    with function_registry._lock:
+        provider = function_registry._providers.pop("cdn.describe_many", None)
+    yield
+    with function_registry._lock:
+        function_registry._providers.pop("cdn.describe_many", None)
+        if provider is not None:
+            function_registry._providers["cdn.describe_many"] = provider
